@@ -29,6 +29,11 @@ func parseFixedWithErr(s string, scale int) (int64, error) {
 			right = s[i+1:]
 		}
 	}
+	// Checked whole: the part beyond the scale is dropped below, and a sign
+	// here would pass for the sign of the number (".-5").
+	if strings.Trim(right, "0123456789") != "" {
+		return 0, fmt.Errorf("invalid decimal: %q", s)
+	}
 	for len(right) < scale {
 		right += "0"
 	}
@@ -96,11 +101,7 @@ func parseFixedRndWithErr(s string, scale int) (int64, error) {
 	if len(right) <= scale {
 		return n, nil
 	}
-	rest := right[scale:]
-	if strings.Trim(rest, "0123456789") != "" {
-		return 0, fmt.Errorf("invalid decimal: %q", s)
-	}
-	if rest[0] < '5' {
+	if right[scale] < '5' {
 		return n, nil
 	}
 	if s[0] == '-' {

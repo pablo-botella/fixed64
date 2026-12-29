@@ -99,3 +99,23 @@ func TestRndAndTrunc(t *testing.T) {
 		t.Error("percent")
 	}
 }
+
+// What follows the last decimal kept is checked too, though it is dropped.
+func TestParseRejectsBadDecimals(t *testing.T) {
+	for _, in := range []string{"14.1234x", "14.12345,6", "14.1234 ", "14.1234-", ".-5", ".+5", "1.-5"} {
+		if m, err := ParseMoney64WithErr(in); err == nil || m != 0 {
+			t.Errorf("ParseMoney64WithErr(%q) = %d, want an error", in, m)
+		}
+		if p, err := ParsePercent64WithErr(in); err == nil || p != 0 {
+			t.Errorf("ParsePercent64WithErr(%q) = %d, want an error", in, p)
+		}
+		if ParseMoney64(in) != 0 || ParseMoney64Rnd(in) != 0 {
+			t.Errorf("ParseMoney64(%q) should be 0", in)
+		}
+	}
+	for _, in := range []string{"", "-", ".", "-.", "+1.5", "14.", ".5", "14.123456"} {
+		if _, err := ParseMoney64WithErr(in); err != nil {
+			t.Errorf("ParseMoney64WithErr(%q): %v", in, err)
+		}
+	}
+}
