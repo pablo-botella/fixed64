@@ -2,7 +2,9 @@ package fixed64
 
 import (
 	"fmt"
+	"math"
 	"strconv"
+	"strings"
 )
 
 func parseFixed(s string, scale int) int64 {
@@ -81,4 +83,74 @@ func hasNonZeroDigit(s string) bool {
 		}
 	}
 	return false
+}
+
+// parseFixedRndWithErr is parseFixedWithErr rounding the decimals beyond the
+// scale, halves away from zero, instead of dropping them.
+func parseFixedRndWithErr(s string, scale int) (int64, error) {
+	n, err := parseFixedWithErr(s, scale)
+	if err != nil {
+		return 0, err
+	}
+	_, right, _ := strings.Cut(s, ".")
+	if len(right) <= scale {
+		return n, nil
+	}
+	rest := right[scale:]
+	if strings.Trim(rest, "0123456789") != "" {
+		return 0, fmt.Errorf("invalid decimal: %q", s)
+	}
+	if rest[0] < '5' {
+		return n, nil
+	}
+	if s[0] == '-' {
+		if n <= -math.MaxInt64 {
+			return 0, fmt.Errorf("invalid decimal: %q", s)
+		}
+		return n - 1, nil
+	}
+	if n == math.MaxInt64 {
+		return 0, fmt.Errorf("invalid decimal: %q", s)
+	}
+	return n + 1, nil
+}
+
+func parseFixedRnd(s string, scale int) int64 {
+	n, _ := parseFixedRndWithErr(s, scale)
+	return n
+}
+
+// floatText writes f with the fewest digits that identify it, never in
+// exponential form: 1.005, not 1.00499999999999989...
+func floatText(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+
+// cutFixed drops the decimals of v, an integer scaled by 10^scale, beyond the
+// given number. v keeps its scale.
+func cutFixed(v int64, scale int, decimals int) int64 {
+	unit := dropUnit(scale, decimals)
+	return v / unit * unit
+}
+
+// roundFixed is cutFixed rounding halves away from zero. A value that would
+// leave the range of an int64 is cut instead.
+func roundFixed(v int64, scale int, decimals int) int64 {
+	unit := dropUnit(scale, decimals)
+	cut := v / unit * unit
+	switch rest := v - cut; {
+	case unit == 1:
+	case rest >= unit/2 && cut <= math.MaxInt64-unit:
+		return cut + unit
+	case rest <= -unit/2 && cut >= -math.MaxInt64+unit:
+		return cut - unit
+	}
+	return cut
+}
+
+// dropUnit is 10 to the number of decimals to drop; 1 when there are none.
+func dropUnit(scale int, decimals int) int64 {
+	unit := int64(1)
+	for range scale - max(decimals, 0) {
+		unit *= 10
+	}
+	return unit
 }

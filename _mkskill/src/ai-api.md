@@ -15,6 +15,15 @@ func (m Money64) Int64() int64
 func (m Money64) Abs() Money64
 func (m Money64) Neg() Money64
 func (m Money64) IsZero() bool
+// since v0.0.2:
+func Money64FromFloat(f float64) Money64             // NaN, Inf, out of range → 0
+func (m Money64) Float64() float64
+func (m Money64) Trunc(decimals int) Money64
+func (m Money64) Rnd(decimals int) Money64
+func (m Money64) StringRnd(decimals int) string
+func ParseMoney64Rnd(s string) Money64
+func ParseMoney64WithErrRnd(s string) (Money64, error)
+func Money64FromFloatRnd(f float64) Money64
 
 type Percent64 int64                                 // value x100
 func ParsePercent64(s string) Percent64              // invalid input → 0, silently
@@ -24,6 +33,7 @@ func (p Percent64) Int64() int64
 func (p Percent64) Abs() Percent64
 func (p Percent64) Neg() Percent64
 func (p Percent64) IsZero() bool
+// and the same additions as Money64, with Percent64 in the names
 ```
 
 - The stored integer is the number times the scale: `"14.50"` is
@@ -34,8 +44,13 @@ func (p Percent64) IsZero() bool
   empty string is valid and is zero, and so is any input without
   digits (`"-"`, `"."`, `"-."`): none of them is an error, not even
   in the `WithErr` parsers. A leading `+` is accepted.
-- Extra decimals are **truncated**, on parsing and on formatting alike.
-  Nothing in the package rounds.
+- Extra decimals are **truncated**, on parsing and on formatting alike,
+  unless the name ends in `Rnd`: those round, halves away from zero.
+- For a float64 that comes from a computation use the `FromFloatRnd`
+  variant: `0.29 * 100` at run time is `28.999999999999996`, and
+  `Money64FromFloat` makes it `28.9999`.
+- `Rnd` on a value so close to the limit of the range that rounding would
+  overflow truncates instead.
 - `String(decimals)`: fewer decimals than the scale truncate, more pad
   with zeros (`Money64(145000).String(6)` is `"14.500000"`); a negative
   count is taken as 0. A negative value whose shown digits are all

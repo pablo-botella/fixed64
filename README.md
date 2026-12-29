@@ -3,7 +3,7 @@
 Fixed-point decimal types for Go, stored in an `int64`: `Money64` keeps
 four decimals and `Percent64` keeps two. The value is the number
 multiplied by its scale, so it adds, compares and goes into a `BIGINT`
-column as a plain integer — no floating point anywhere.
+column as a plain integer — no floating-point drift.
 
 ```go
 price := fixed64.ParseMoney64("14.50")   // 145000
@@ -12,6 +12,10 @@ tax := fixed64.ParsePercent64("6.40")    // 640
 price.String(2)   // "14.50"
 tax.String(2)     // "6.40"
 price.Int64()     // 145000, what you store
+
+total := fixed64.ParseMoney64("14.5678")
+total.String(2)      // "14.56": truncates
+total.StringRnd(2)   // "14.57": the names in Rnd round
 ```
 
 Stdlib only, no dependencies.
@@ -41,6 +45,33 @@ m, err := fixed64.ParseMoney64WithErr("14,50")      // error: invalid decimal
   `ParseMoney64("1.12345")` is `11234`.
 - `ParseMoney64` and `ParsePercent64` turn invalid input into zero
   silently; the `WithErr` variants report it.
+
+## Truncate or round
+
+By default the decimals that do not fit are truncated. Every operation
+that drops decimals has a twin ending in `Rnd` that rounds, halves away
+from zero, as MySQL does:
+
+| Truncates | Rounds | With `14.58678` |
+|---|---|---|
+| `ParseMoney64(s)` | `ParseMoney64Rnd(s)` | `14.5867` / `14.5868` |
+| `ParseMoney64WithErr(s)` | `ParseMoney64WithErrRnd(s)` | the same, reporting errors |
+| `Money64FromFloat(f)` | `Money64FromFloatRnd(f)` | `14.5867` / `14.5868` |
+| `m.String(2)` | `m.StringRnd(2)` | `"14.58"` / `"14.59"` |
+| `m.Trunc(2)` | `m.Rnd(2)` | the same, as a `Money64` |
+
+`Percent64` has them all too. Round a computed amount once, and what you
+show and what you store are the same:
+
+```go
+total = total.Rnd(2)
+```
+
+**From a float64.** A computed float may fall just short of the number
+you expect — `0.29 * 100` at run time is `28.999999999999996` — and
+truncating it gives `28.9999`. Use the `Rnd` variant for those. `NaN`,
+infinities and values out of range give zero. `Float64()` goes the other
+way.
 
 ## Formatting
 
